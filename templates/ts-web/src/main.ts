@@ -1,26 +1,26 @@
-import { createAudiotoolClient, getLoginStatus } from "@audiotool/nexus";
+import { audiotool } from "@audiotool/nexus";
 import "./style.css";
 import { appendButton, appendInput, appendP } from "./ui";
 
-// status tells us if a user logged in. It will say "no" the first time executing.
-const status = await getLoginStatus({
+// at tells us if a user logged in. It will say "unauthenticated" the first time executing.
+const at = await audiotool({
   clientId: "de492211-42ba-436e-9837-7f52597bb31e",
   redirectUrl: "http://127.0.0.1:5173/",
   scope: "project:write",
 });
 
 // no user logged in - create a login button that triggers the flow
-if (status.loggedIn == false) {
-  appendButton("Login", () => status.login());
+if (at.status === "unauthenticated") {
+  if (at.error) {
+    appendP("Login failed: " + at.error.message);
+  }
+  appendButton("Login", () => at.login());
   throw await new Promise(() => {}); // stop executing here
 }
 
-// suer logged in - create logout button and display username
-appendButton("Logout", () => status.logout());
-appendP("logged in as " + (await status.getUserName()));
-
-// start client early to give time to initialize
-const client = createAudiotoolClient({ authorization: status });
+// user logged in - create logout button and display username
+appendButton("Logout", () => at.logout());
+appendP("logged in as " + at.userName);
 
 // create input for project URL
 const input = appendInput("Paste project URL");
@@ -29,13 +29,8 @@ const input = appendInput("Paste project URL");
 appendButton("Count Entities", async () => {
   appendP("Counting...");
 
-  // await client, then create a nexus document
-  const nexus = await client.then((c) =>
-    c.createSyncedDocument({
-      project: input.value,
-      mode: "online",
-    })
-  );
+  // at is the client - open the project as a synced document
+  const nexus = await at.open(input.value);
 
   // start syncing, fetching all current entities
   await nexus.start();

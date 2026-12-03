@@ -52,7 +52,7 @@ const fetchProjects = async (
   let nextPageToken = ""
   let projects: Project[] = []
   do {
-    const response = await client.api.projectService.listProjects({
+    const response = await client.projects.listProjects({
       pageSize: 100,
       pageToken: nextPageToken,
     })

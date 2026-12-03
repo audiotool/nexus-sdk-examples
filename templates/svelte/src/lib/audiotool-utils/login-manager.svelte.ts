@@ -1,8 +1,4 @@
-import {
-  createAudiotoolClient,
-  getLoginStatus,
-  type AudiotoolClient,
-} from "@audiotool/nexus";
+import { audiotool, type AudiotoolClient } from "@audiotool/nexus";
 
 /** Managed login in the current tab */
 export type LoginManager = {
@@ -34,34 +30,34 @@ export type SvelteLoginStatus =
     };
 
 export const audiotoolLoginManager = (
-  ...props: Parameters<typeof getLoginStatus>
+  ...props: Parameters<typeof audiotool>
 ): LoginManager => {
   let status = $state<SvelteLoginStatus>({ type: "loading" });
-  getLoginStatus(...props).then(async (s) => {
-    if (s.loggedIn) {
-      const userName = await s.getUserName();
-      if (userName instanceof Error) {
+  audiotool(...props).then(
+    (at) => {
+      if (at.status === "authenticated") {
         status = {
-          type: "error",
-          error: userName,
-          recover: () => window.location.reload(),
+          type: "logged-in",
+          logout: at.logout,
+          userName: at.userName,
+          client: at,
         };
         return;
       }
+      if (at.error !== undefined) {
+        status = { type: "error", error: at.error, recover: at.login };
+        return;
+      }
+      status = { type: "logged-out", login: at.login };
+    },
+    (error: unknown) => {
       status = {
-        type: "logged-in",
-        logout: s.logout,
-        userName,
-        client: await createAudiotoolClient({ authorization: s }),
+        type: "error",
+        error: error instanceof Error ? error : new Error(String(error)),
+        recover: () => window.location.reload(),
       };
-      return;
     }
-    if (s.error !== undefined) {
-      status = { type: "error", error: s.error, recover: s.login };
-      return;
-    }
-    status = { type: "logged-out", login: s.login };
-  });
+  );
   return {
     get status(): SvelteLoginStatus {
       return status;
