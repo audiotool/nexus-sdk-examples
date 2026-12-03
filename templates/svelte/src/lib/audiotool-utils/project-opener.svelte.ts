@@ -109,7 +109,7 @@ const loadProject = async (
 ): Promise<SyncedDocument | Error> => {
   let projectName: string
   if (isDisplayName) {
-    const response = await client.api.projectService.createProject({
+    const response = await client.projects.createProject({
       project: { displayName: displayNameOrName },
     })
     if (response instanceof Error) {
@@ -120,8 +120,7 @@ const loadProject = async (
   } else {
     projectName = displayNameOrName
   }
-  return client.createSyncedDocument({
-    mode: "online",
-    project: projectName,
-  })
+  return client
+    .open(projectName)
+    .catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
 }

@@ -1,6 +1,5 @@
 import type { AudiotoolClient } from "@audiotool/nexus";
-import { createAudiotoolClient } from "@audiotool/nexus";
-import { getLoginStatus } from "@audiotool/nexus/utils";
+import { audiotool } from "@audiotool/nexus";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
@@ -40,7 +39,7 @@ export const useLoginStatus = (): UseLoginStatusResult => {
     setState({ case: "loading" });
 
     try {
-      const status = await getLoginStatus({
+      const at = await audiotool({
         clientId,
         redirectUrl: window.location.origin + "/",
         scope: "project:write",
@@ -48,16 +47,19 @@ export const useLoginStatus = (): UseLoginStatusResult => {
 
       if (!isMountedRef.current) return;
 
-      if (status.loggedIn) {
-        const client = await createAudiotoolClient({
-          authorization: status,
+      if (at.status === "authenticated") {
+        // at is the client
+        setState({ case: "loggedIn", client: at });
+      } else if (at.error) {
+        setState({
+          case: "error",
+          error: at.error.message,
+          retry: at.login,
         });
-        if (!isMountedRef.current) return;
-        setState({ case: "loggedIn", client });
       } else {
         setState({
           case: "loggedOut",
-          login: status.login,
+          login: at.login,
         });
       }
     } catch (err) {

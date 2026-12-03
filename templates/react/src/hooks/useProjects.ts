@@ -1,4 +1,5 @@
 import type { AudiotoolClient } from "@audiotool/nexus";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Project = {
@@ -69,7 +70,7 @@ export function useProjects(client: AudiotoolClient | null): UseProjectsResult {
       setIsLoadingMore(true);
     }
 
-    const response = await currentClient.api.projectService.listProjects({
+    const response = await currentClient.projects.listProjects({
       pageSize: PAGE_SIZE,
       orderBy: "project.update_time desc",
       pageToken,
@@ -87,9 +88,7 @@ export function useProjects(client: AudiotoolClient | null): UseProjectsResult {
       name: p.name,
       displayName: p.displayName || "Untitled Project",
       coverUrl: p.coverUrl,
-      updateTime: p.updateTime
-        ? new Date(Number(p.updateTime.seconds) * 1000)
-        : null,
+      updateTime: p.updateTime ? timestampDate(p.updateTime) : null,
     }));
 
     if (pageToken) {
@@ -121,7 +120,7 @@ export function useProjects(client: AudiotoolClient | null): UseProjectsResult {
 
       setIsCreating(true);
       const createResponse =
-        await currentClient.api.projectService.createProject({
+        await currentClient.projects.createProject({
           project: { displayName },
         });
 
@@ -137,7 +136,7 @@ export function useProjects(client: AudiotoolClient | null): UseProjectsResult {
           displayName: createResponse.project.displayName || displayName,
           coverUrl: createResponse.project.coverUrl,
           updateTime: createResponse.project.updateTime
-            ? new Date(Number(createResponse.project.updateTime.seconds) * 1000)
+            ? timestampDate(createResponse.project.updateTime)
             : null,
         };
         // Refresh the list to include the new project at the top
