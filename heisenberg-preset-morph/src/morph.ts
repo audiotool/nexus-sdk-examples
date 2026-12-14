@@ -2,6 +2,7 @@ import type { SyncedDocument } from "@audiotool/nexus";
 import type { NexusPreset } from "@audiotool/nexus/api";
 import type {
   ArrayField,
+  FieldMutability,
   NexusEntity,
   NexusField,
   NexusObject,
@@ -17,12 +18,6 @@ const MORPH_TICKS = Ticks.Bars(2);
 // automation event interpolation modes, see the AutomationEvent proto
 const INTERPOLATION_STEPPED = 1;
 const INTERPOLATION_SLOPED = 2;
-
-type AutomatableParameter = ParameterField<
-  ParameterValue,
-  "mutable",
-  "automatable"
->;
 
 /** A parameter that differs between the two presets and got automated. */
 export type MorphedParameter = {
@@ -63,16 +58,18 @@ export const insertMorphingHeisenberg = async (
     t.applyPresetTo(heisenberg, from);
 
     const morphed: MorphedParameter[] = [];
+    let trackOrder = nextTrackOrder(t);
     for (const field of collectParameters(heisenberg)) {
       const target = targetValues.get(locationKey(field));
+      // checking `automatable` narrows field to an "automatable" ParameterField
       if (
-        !isAutomatable(field) ||
+        !field.automatable ||
         target === undefined ||
         target === field.value
       ) {
         continue;
       }
-      automateRamp(t, field, field.value, target);
+      automateRamp(t, field, field.value, target, trackOrder++);
       morphed.push({
         name: field.name,
         from: field.label,
@@ -85,14 +82,20 @@ export const insertMorphingHeisenberg = async (
   });
 };
 
-/** Add a region to the parameter's automation track that ramps from `from` to `to`. */
+/** Add an automation track for the parameter with a region that ramps from `from` to `to`. */
 const automateRamp = (
   t: SafeTransactionBuilder,
-  field: AutomatableParameter,
+  field: ParameterField<ParameterValue, FieldMutability, "automatable">,
   from: ParameterValue,
-  to: ParameterValue
+  to: ParameterValue,
+  orderAmongTracks: number
 ) => {
-  const track = t.automate(field);
+  // the device is new, so none of its parameters has an automation track yet
+  const track = t.create("automationTrack", {
+    automatedParameter: field.location,
+    isEnabled: true,
+    orderAmongTracks,
+  });
   const collection = t.create("automationCollection", {});
   t.create("automationRegion", {
     track: track.location,
@@ -141,8 +144,15 @@ const collectParameters = (field: NexusField): ParameterField[] => {
   return [];
 };
 
-const isAutomatable = (field: ParameterField): field is AutomatableParameter =>
-  field.automatable && field.mutable;
+/** Order that puts a new track below all existing tracks of the timeline. */
+const nextTrackOrder = (t: SafeTransactionBuilder) =>
+  Math.max(
+    -1,
+    ...t.entities
+      .ofTypes("audioTrack", "patternTrack", "noteTrack", "automationTrack")
+      .get()
+      .map((track) => track.fields.orderAmongTracks.value)
+  ) + 1;
 
 /** Identifies a field within its entity, independent of the entity's id. */
 const locationKey = (field: NexusField) =>
