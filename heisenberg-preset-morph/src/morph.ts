@@ -1,11 +1,9 @@
 import type { SyncedDocument } from "@audiotool/nexus";
 import type { NexusPreset } from "@audiotool/nexus/api";
 import type {
-  ArrayField,
   FieldMutability,
   NexusEntity,
   NexusField,
-  NexusObject,
   ParameterField,
   ParameterValue,
   SafeTransactionBuilder,
@@ -15,9 +13,11 @@ import { Ticks } from "@audiotool/nexus/utils";
 /** The morph runs from the start of the timeline over this many ticks. */
 const MORPH_TICKS = Ticks.Bars(2);
 
-// automation event interpolation modes, see the AutomationEvent proto
-const INTERPOLATION_STEPPED = 1;
-const INTERPOLATION_SLOPED = 2;
+type AutomatableParameter = ParameterField<
+  ParameterValue,
+  FieldMutability,
+  "automatable"
+>;
 
 /** A parameter that differs between the two presets and got automated. */
 export type MorphedParameter = {
@@ -50,7 +50,7 @@ export const insertMorphingHeisenberg = async (
     // apply preset 2 first to read its values, then overwrite it with preset 1
     const heisenberg = t.createDeviceFromPreset(to as NexusPreset<"heisenberg">);
     const targetValues = new Map(
-      collectParameters(heisenberg).map((field) => [
+      automatableParameters(t, heisenberg).map((field) => [
         locationKey(field),
         field.value,
       ])
@@ -59,14 +59,9 @@ export const insertMorphingHeisenberg = async (
 
     const morphed: MorphedParameter[] = [];
     let trackOrder = nextTrackOrder(t);
-    for (const field of collectParameters(heisenberg)) {
+    for (const field of automatableParameters(t, heisenberg)) {
       const target = targetValues.get(locationKey(field));
-      // checking `automatable` narrows field to an "automatable" ParameterField
-      if (
-        !field.automatable ||
-        target === undefined ||
-        target === field.value
-      ) {
+      if (target === undefined || target === field.value) {
         continue;
       }
       automateRamp(t, field, field.value, target, trackOrder++);
@@ -85,7 +80,7 @@ export const insertMorphingHeisenberg = async (
 /** Add an automation track for the parameter with a region that ramps from `from` to `to`. */
 const automateRamp = (
   t: SafeTransactionBuilder,
-  field: ParameterField<ParameterValue, FieldMutability, "automatable">,
+  field: AutomatableParameter,
   from: ParameterValue,
   to: ParameterValue,
   orderAmongTracks: number
@@ -107,14 +102,7 @@ const automateRamp = (
     },
   });
 
-  // switches and selectors jump to the new value at the end instead of
-  // sweeping through the values in between
-  const interpolation =
-    field.kind === "continuous" || field.kind === "integer"
-      ? INTERPOLATION_SLOPED
-      : INTERPOLATION_STEPPED;
-
-  // automation event values are lane heights in [0, 1], not field values
+  // automation event values are in [0, 1] along the engine's curve, not field values
   for (const [positionTicks, value] of [
     [0, from],
     [MORPH_TICKS, to],
@@ -122,27 +110,19 @@ const automateRamp = (
     t.create("automationEvent", {
       collection: collection.location,
       positionTicks,
-      value: field.spec.toAutomationLane(value),
-      interpolation,
+      value: field.spec.toAutomationValue(value),
+      // continuous parameters slope to the next event, all others jump at it
+      interpolation: field.automationInterpolation,
     });
   }
 };
 
-/** All parameters of an entity, including those nested in objects and arrays. */
-const collectParameters = (field: NexusField): ParameterField[] => {
-  if ("spec" in field) {
-    return [field as ParameterField];
-  }
-  if ("array" in field) {
-    return (field as ArrayField).array.flatMap(collectParameters);
-  }
-  if ("fields" in field) {
-    return Object.values((field as NexusObject).fields).flatMap(
-      collectParameters
-    );
-  }
-  return [];
-};
+/** Automatable parameters of an entity, including those nested in objects and arrays. */
+const automatableParameters = (
+  t: SafeTransactionBuilder,
+  entity: NexusEntity
+): AutomatableParameter[] =>
+  t.entities.withIds(entity.id).fields().automatable().get();
 
 /** Order that puts a new track below all existing tracks of the timeline. */
 const nextTrackOrder = (t: SafeTransactionBuilder) =>

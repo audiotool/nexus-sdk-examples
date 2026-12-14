@@ -11,10 +11,12 @@ It shows how to:
 
 - fetch presets with `at.presets.get` and apply them with
   `t.createDeviceFromPreset` / `t.applyPresetTo`
-- enumerate an entity's `ParameterField`s and skip static (non-automatable)
-  ones, which stay at their value in preset 1
-- automate a parameter with `t.automate` and write automation events as lane
-  heights with `field.spec.toAutomationLane`
+- list an entity's automatable parameters with
+  `t.entities.withIds(id).fields().automatable()`; static parameters stay at
+  their value in preset 1
+- create an `automationTrack` with a region and events for a parameter, using
+  `field.spec.toAutomationValue` for event values and
+  `field.automationInterpolation` for their interpolation
 
 All the SDK logic lives in [`src/morph.ts`](./src/morph.ts).
 
