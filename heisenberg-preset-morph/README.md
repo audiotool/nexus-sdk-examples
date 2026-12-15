@@ -18,17 +18,8 @@ It shows how to:
   `field.spec.toAutomationValue` for event values and
   `field.automationInterpolation` for their interpolation
 
-All the SDK logic lives in [`src/morph.ts`](./src/morph.ts).
-
-> **Requires the `ParameterField` API**, which isn't in a published
-> `@audiotool/nexus` release yet
-> ([nexus-sdk#58](https://github.com/audiotool/nexus-sdk/pull/58)). Until it
-> is, build the SDK from that branch and link it:
->
-> ```
-> cd nexus-sdk && npm ci && npm run build && npm link
-> cd heisenberg-preset-morph && npm install && npm link @audiotool/nexus
-> ```
+All the SDK logic lives in [`src/morph.ts`](./src/morph.ts). It needs
+`@audiotool/nexus` 0.0.24 or later for the `ParameterField` API.
 
 ## Getting Started
 
